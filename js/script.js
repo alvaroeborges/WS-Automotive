@@ -1,190 +1,133 @@
-/* =========================================================
-   WS AUTOMOTIVE — Interações
-   ========================================================= */
+/* WS Automotive: interações da página */
 
 const WHATSAPP_NUMBER = "5534992833232";
 
-document.addEventListener("DOMContentLoaded", () => {
-  initHeader();
-  initMobileMenu();
-  initReveal();
-  initCounters();
-  initActiveLinks();
-  initTiltCard();
-  initServiceCards();
-  initBookingForm();
-  initOpenStatus();
-  initToTop();
+// Dia da semana (0 = domingo) -> [abre, fecha] em horas (18.5 = 18h30)
+const OPENING_HOURS = { 1: [8, 18], 2: [8, 18.5], 3: [8, 18], 4: [8, 18], 5: [8, 18], 6: [8, 12.5] };
+const DAY_NAMES = ["domingo", "segunda", "terça", "quarta", "quinta", "sexta", "sábado"];
 
-  document.getElementById("year").textContent = new Date().getFullYear();
-});
+const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
-/* ---------- Header muda ao rolar ---------- */
+initWheel();
+initHeader();
+initServices();
+initOpenStatus();
+initBookingForm();
+document.getElementById("year").textContent = new Date().getFullYear();
+
+/* ---------- Roda do topo: entra rolando e acompanha a rolagem ---------- */
+function initWheel() {
+  const wheel = document.getElementById("wheel");
+  const spin = wheel.querySelector(".wheel__spin");
+  if (reduceMotion) return;
+
+  const DURATION = 1700;
+  let start = null;
+  let intro = 1; // 1 = fora da tela, 0 = parada no lugar
+
+  const draw = () => {
+    const size = wheel.offsetWidth;
+    const x = intro * size * 1.15 + Math.min(window.scrollY, window.innerHeight) * 0.45;
+    // Giro igual ao de uma roda de verdade: distância / raio
+    wheel.style.transform = `translateX(${x}px)`;
+    spin.style.transform = `rotate(${x / (size / 2)}rad)`;
+  };
+  const tick = (now) => {
+    start ??= now;
+    const progress = Math.min((now - start) / DURATION, 1);
+    intro = Math.pow(1 - progress, 3);
+    draw();
+    if (progress < 1) requestAnimationFrame(tick);
+  };
+
+  draw();
+  requestAnimationFrame(tick);
+  window.addEventListener("scroll", draw, { passive: true });
+  window.addEventListener("resize", draw);
+}
+
+/* ---------- Cabeçalho: menu do celular e marcador da seção atual ---------- */
 function initHeader() {
   const header = document.getElementById("header");
-  const onScroll = () => header.classList.toggle("is-scrolled", window.scrollY > 30);
-  onScroll();
-  window.addEventListener("scroll", onScroll, { passive: true });
-}
-
-/* ---------- Menu mobile ---------- */
-function initMobileMenu() {
   const toggle = document.getElementById("menuToggle");
   const nav = document.getElementById("nav");
-  const backdrop = document.getElementById("navBackdrop");
+  const mark = document.getElementById("navMark");
+  const links = [...nav.querySelectorAll("a")];
 
   const setOpen = (open) => {
-    nav.classList.toggle("is-open", open);
-    backdrop.classList.toggle("is-open", open);
+    header.classList.toggle("is-open", open);
     toggle.setAttribute("aria-expanded", String(open));
     toggle.setAttribute("aria-label", open ? "Fechar menu" : "Abrir menu");
-    document.body.style.overflow = open ? "hidden" : "";
   };
-
-  toggle.addEventListener("click", () => setOpen(!nav.classList.contains("is-open")));
-  backdrop.addEventListener("click", () => setOpen(false));
-  window.matchMedia("(min-width: 921px)").addEventListener("change", (e) => e.matches && setOpen(false));
-  nav.querySelectorAll("a").forEach((link) => link.addEventListener("click", () => setOpen(false)));
+  toggle.addEventListener("click", () => setOpen(!header.classList.contains("is-open")));
+  nav.addEventListener("click", (e) => e.target.closest("a") && setOpen(false));
+  document.addEventListener("click", (e) => !header.contains(e.target) && setOpen(false));
+  window.matchMedia("(min-width: 901px)").addEventListener("change", () => setOpen(false));
   document.addEventListener("keydown", (e) => {
-    if (e.key === "Escape") setOpen(false);
-  });
-}
-
-/* ---------- Animação de entrada ---------- */
-function initReveal() {
-  const items = document.querySelectorAll(".reveal");
-
-  if (!("IntersectionObserver" in window)) {
-    items.forEach((el) => el.classList.add("is-visible"));
-    return;
-  }
-
-  // Escalona elementos irmãos para um efeito em cascata
-  items.forEach((el) => {
-    const siblings = [...el.parentElement.children].filter((c) => c.classList.contains("reveal"));
-    const index = siblings.indexOf(el);
-    el.style.transitionDelay = `${Math.min(index, 6) * 80}ms`;
+    if (e.key === "Escape" && header.classList.contains("is-open")) {
+      setOpen(false);
+      toggle.focus();
+    }
   });
 
-  const observer = new IntersectionObserver(
-    (entries) => {
-      entries.forEach((entry) => {
-        if (entry.isIntersecting) {
-          entry.target.classList.add("is-visible");
-          observer.unobserve(entry.target);
-        }
-      });
-    },
-    { threshold: 0.12, rootMargin: "0px 0px -40px 0px" }
-  );
-
-  items.forEach((el) => observer.observe(el));
-}
-
-/* ---------- Contadores animados ---------- */
-function initCounters() {
-  const counters = document.querySelectorAll("[data-count]");
-
-  const animate = (el) => {
-    const target = Number(el.dataset.count);
-    const duration = 1600;
-    const start = performance.now();
-
-    const tick = (now) => {
-      const progress = Math.min((now - start) / duration, 1);
-      const eased = 1 - Math.pow(1 - progress, 3);
-      el.textContent = Math.round(target * eased);
-      if (progress < 1) requestAnimationFrame(tick);
-    };
-    requestAnimationFrame(tick);
+  // O marcador desliza até o link da seção que está na tela
+  let current = null;
+  const moveMark = () => {
+    mark.classList.toggle("is-visible", Boolean(current));
+    if (!current) return;
+    mark.style.width = `${current.offsetWidth}px`;
+    mark.style.transform = `translateX(${current.offsetLeft}px)`;
   };
-
   const observer = new IntersectionObserver(
     (entries) => {
-      entries.forEach((entry) => {
-        if (entry.isIntersecting) {
-          animate(entry.target);
-          observer.unobserve(entry.target);
-        }
-      });
+      const entry = entries.find((e) => e.isIntersecting);
+      if (!entry) return;
+      current = links.find((link) => link.hash === `#${entry.target.id}`) ?? null;
+      links.forEach((link) => (link === current ? link.setAttribute("aria-current", "true") : link.removeAttribute("aria-current")));
+      moveMark();
     },
-    { threshold: 0.6 }
+    { rootMargin: "-40% 0px -59% 0px" }
   );
-
-  counters.forEach((el) => observer.observe(el));
+  document.querySelectorAll("main > section").forEach((section) => observer.observe(section));
+  window.addEventListener("resize", moveMark);
+  document.fonts.ready.then(moveMark);
 }
 
-/* ---------- Link ativo no menu conforme a seção ---------- */
-function initActiveLinks() {
-  const links = document.querySelectorAll(".nav__link");
-  const sections = [...links]
-    .map((link) => document.querySelector(link.getAttribute("href")))
-    .filter(Boolean);
+/* ---------- Serviços: lista com foto (no celular vira sanfona) ---------- */
+function initServices() {
+  const items = [...document.querySelectorAll(".svc")];
+  const desktop = window.matchMedia("(min-width: 901px)");
 
-  const observer = new IntersectionObserver(
-    (entries) => {
-      entries.forEach((entry) => {
-        if (!entry.isIntersecting) return;
-        links.forEach((link) =>
-          link.classList.toggle("is-active", link.getAttribute("href") === `#${entry.target.id}`)
-        );
-      });
-    },
-    { rootMargin: "-45% 0px -50% 0px" }
-  );
-
-  sections.forEach((section) => observer.observe(section));
-}
-
-/* ---------- Efeito 3D no card do hero ---------- */
-function initTiltCard() {
-  const card = document.getElementById("tiltCard");
-  const canHover = window.matchMedia("(hover: hover) and (pointer: fine)").matches;
-  const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-  if (!card || !canHover || reduceMotion) return;
-
-  card.addEventListener("mousemove", (e) => {
-    const rect = card.getBoundingClientRect();
-    const x = (e.clientX - rect.left) / rect.width;
-    const y = (e.clientY - rect.top) / rect.height;
-    card.style.transform = `rotateY(${(x - 0.5) * 14}deg) rotateX(${(0.5 - y) * 14}deg)`;
-    card.style.setProperty("--mx", `${x * 100}%`);
-    card.style.setProperty("--my", `${y * 100}%`);
-  });
-
-  card.addEventListener("mouseleave", () => {
-    card.style.transform = "";
-  });
-}
-
-/* ---------- Cards de serviço: brilho que segue o mouse + atalho p/ agendar ---------- */
-function initServiceCards() {
-  const cards = document.querySelectorAll(".service-card[data-service]");
-
-  cards.forEach((card) => {
-    card.addEventListener("mousemove", (e) => {
-      const rect = card.getBoundingClientRect();
-      card.style.setProperty("--x", `${e.clientX - rect.left}px`);
-      card.style.setProperty("--y", `${e.clientY - rect.top}px`);
+  const open = (item) =>
+    items.forEach((i) => {
+      i.classList.toggle("is-open", i === item);
+      i.querySelector(".svc__btn").setAttribute("aria-expanded", String(i === item));
     });
 
-    const button = card.querySelector(".service-card__link");
-    button.addEventListener("click", () => {
-      const service = card.dataset.service;
-      const chip = document.querySelector(`#chips input[value="${service}"]`);
-      if (chip) chip.checked = true;
-      document.getElementById("agendar").scrollIntoView({ behavior: "smooth" });
-      setTimeout(() => document.getElementById("fNome").focus({ preventScroll: true }), 700);
+  items.forEach((item) => {
+    item.querySelector(".svc__btn").addEventListener("click", () => {
+      const closing = item.classList.contains("is-open") && !desktop.matches;
+      open(closing ? null : item);
+      // No celular o item anterior fecha e a página sobe: mantém o escolhido à vista
+      if (!closing && !desktop.matches && item.getBoundingClientRect().top < 90) item.scrollIntoView();
     });
+    item.querySelector(".svc__book").addEventListener("click", () => {
+      const chip = document.querySelector(`#chips input[value="${item.dataset.service}"]`);
+      chip.checked = true;
+      chip.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+  });
+
+  desktop.addEventListener("change", (e) => {
+    if (e.matches && !items.some((i) => i.classList.contains("is-open"))) open(items[0]);
   });
 }
 
 /* ---------- Horário de funcionamento ---------- */
-// Dia da semana (0 = domingo) -> [abre, fecha] em horas (18.5 = 18h30)
-const OPENING_HOURS = { 1: [8, 18], 2: [8, 18.5], 3: [8, 18], 4: [8, 18], 5: [8, 18], 6: [8, 12.5] };
-
 // 18.5 -> "18h30", 18 -> "18h"
-const formatHour = (h) => `${Math.floor(h)}h${h % 1 ? String(Math.round((h % 1) * 60)).padStart(2, "0") : ""}`;
+function formatHour(h) {
+  return `${Math.floor(h)}h${h % 1 ? String(Math.round((h % 1) * 60)).padStart(2, "0") : ""}`;
+}
 
 // Hora atual em Prata/MG, independente do fuso de quem acessa
 function nowInBrazil() {
@@ -196,19 +139,32 @@ function nowInBrazil() {
   return { day, hours: Number(get("hour")) + Number(get("minute")) / 60 };
 }
 
-function initOpenStatus() {
-  const el = document.getElementById("openStatus");
-  if (!el) return;
+function openStatusText(day, hours) {
+  const today = OPENING_HOURS[day];
+  if (today && hours >= today[0] && hours < today[1]) {
+    return { open: true, text: `Aberto agora, fecha às ${formatHour(today[1])}` };
+  }
+  // Próximo dia de funcionamento (hoje mesmo, se ainda não abriu)
+  let ahead = today && hours < today[0] ? 0 : 1;
+  while (!OPENING_HOURS[(day + ahead) % 7]) ahead++;
+  const next = (day + ahead) % 7;
+  const when = ["hoje", "amanhã"][ahead] ?? DAY_NAMES[next];
+  return { open: false, text: `Fechado agora, abre ${when} às ${formatHour(OPENING_HOURS[next][0])}` };
+}
 
+function initOpenStatus() {
   const update = () => {
     const { day, hours } = nowInBrazil();
-    const today = OPENING_HOURS[day];
-    const open = Boolean(today) && hours >= today[0] && hours < today[1];
-    el.classList.toggle("is-open", open);
-    el.textContent = open ? `Aberto agora · fecha às ${formatHour(today[1])}` : "Fechado agora";
-    el.hidden = false;
+    const { open, text } = openStatusText(day, hours);
+    document.querySelectorAll("[data-open-status]").forEach((el) => {
+      el.textContent = text;
+      el.classList.toggle("is-open", open);
+      el.hidden = false;
+    });
+    document.querySelectorAll("#hours [data-day]").forEach((row) =>
+      row.classList.toggle("is-today", Number(row.dataset.day) === day)
+    );
   };
-
   update();
   setInterval(update, 60000);
 }
@@ -217,88 +173,78 @@ function initOpenStatus() {
 function initBookingForm() {
   const form = document.getElementById("bookingForm");
   const nome = document.getElementById("fNome");
+  const telefone = document.getElementById("fTelefone");
   const veiculo = document.getElementById("fVeiculo");
   const obs = document.getElementById("fObs");
-  const data = document.getElementById("fData");
-  const periodo = document.getElementById("fPeriodo");
   const error = document.getElementById("formError");
+  const preview = document.getElementById("chatPreview");
 
-  // Não permite escolher datas passadas
-  const today = new Date();
-  data.min = new Date(today.getTime() - today.getTimezoneOffset() * 60000).toISOString().slice(0, 10);
+  const selected = () => [...form.querySelectorAll("#chips input:checked")].map((i) => i.value);
 
-  const showError = (message) => {
-    error.textContent = message;
-    error.hidden = false;
+  // Só os números, sem o +55 de quem cola o telefone completo
+  const phoneDigits = () => {
+    const digits = telefone.value.replace(/\D/g, "");
+    return digits.length > 11 && digits.startsWith("55") ? digits.slice(2) : digits;
   };
 
-  [nome, veiculo, data, periodo].forEach((input) =>
-    input.addEventListener("input", () => {
-      input.classList.remove("is-invalid");
-      error.hidden = true;
-    })
-  );
+  // Formata enquanto digita: (34) 99999-9999 ou (34) 3431-0000
+  telefone.addEventListener("input", () => {
+    if (telefone.selectionStart < telefone.value.length) return; // não atrapalha correções no meio
+    const d = phoneDigits().slice(0, 11);
+    const split = d.length > 10 ? 7 : 6;
+    if (d.length > 6) telefone.value = `(${d.slice(0, 2)}) ${d.slice(2, split)}-${d.slice(split)}`;
+    else if (d.length > 2) telefone.value = `(${d.slice(0, 2)}) ${d.slice(2)}`;
+    else telefone.value = d;
+  });
+
+  const buildMessage = () => {
+    let message =
+      `Olá, WS Automotive! Gostaria de agendar um serviço.\n\n` +
+      `*Nome:* ${nome.value.trim() || "..."}\n` +
+      `*Telefone:* ${telefone.value.trim() || "..."}\n` +
+      `*Carro:* ${veiculo.value.trim() || "..."}\n` +
+      `*Serviços:* ${selected().join(", ") || "..."}`;
+    if (obs.value.trim()) message += `\n*Observações:* ${obs.value.trim()}`;
+    return message;
+  };
+
+  // Prévia da mensagem, com o negrito que o WhatsApp aplica em *texto*
+  const updatePreview = () => {
+    preview.replaceChildren(
+      ...buildMessage().split(/(\*[^*\n]+:\*)/).map((part) => {
+        if (!/^\*.+:\*$/.test(part)) return part;
+        const strong = document.createElement("strong");
+        strong.textContent = part.slice(1, -1);
+        return strong;
+      })
+    );
+  };
+  updatePreview();
+
+  form.addEventListener("input", (e) => {
+    e.target.classList.remove("is-invalid");
+    if (e.target.closest("#chips")) form.querySelectorAll("#chips input").forEach((i) => i.classList.remove("is-invalid"));
+    error.hidden = true;
+    updatePreview();
+  });
 
   form.addEventListener("submit", (e) => {
     e.preventDefault();
 
-    const servicos = [...form.querySelectorAll("#chips input:checked")].map((i) => i.value);
     const missing = [];
-
-    if (!nome.value.trim()) { nome.classList.add("is-invalid"); missing.push("seu nome"); }
-    if (!veiculo.value.trim()) { veiculo.classList.add("is-invalid"); missing.push("o veículo"); }
-    if (!servicos.length) missing.push("pelo menos um serviço");
+    if (!nome.value.trim()) missing.push(["seu nome", nome]);
+    if (![10, 11].includes(phoneDigits().length)) missing.push(["um telefone com DDD", telefone]);
+    if (!veiculo.value.trim()) missing.push(["o carro", veiculo]);
+    if (!selected().length) missing.push(["pelo menos um serviço", form.querySelector("#chips input")]);
 
     if (missing.length) {
-      showError(`Por favor, informe ${missing.join(", ")}.`);
+      missing.forEach(([, field]) => field.classList.add("is-invalid"));
+      error.textContent = `Falta informar: ${missing.map(([label]) => label).join(", ")}.`;
+      error.hidden = false;
+      missing[0][1].focus();
       return;
     }
 
-    let dataTexto = "";
-    if (data.value) {
-      const [y, m, d] = data.value.split("-").map(Number);
-      const chosen = new Date(y, m - 1, d);
-      const weekday = chosen.getDay();
-
-      if (data.value < data.min) {
-        data.classList.add("is-invalid");
-        showError("Escolha uma data a partir de hoje.");
-        return;
-      }
-      if (!OPENING_HOURS[weekday]) {
-        data.classList.add("is-invalid");
-        showError("Aos domingos a oficina fica fechada. Escolha outro dia.");
-        return;
-      }
-      if (weekday === 6 && periodo.value === "Tarde") {
-        periodo.classList.add("is-invalid");
-        showError("Aos sábados atendemos só pela manhã (8h às 12h30).");
-        return;
-      }
-      const nomeDia = chosen.toLocaleDateString("pt-BR", { weekday: "long" });
-      dataTexto = `${String(d).padStart(2, "0")}/${String(m).padStart(2, "0")}/${y} (${nomeDia})`;
-    }
-
-    let message =
-      `Olá, WS Automotive! Gostaria de agendar um serviço.\n\n` +
-      `*Nome:* ${nome.value.trim()}\n` +
-      `*Veículo:* ${veiculo.value.trim()}\n` +
-      `*Serviços:* ${servicos.join(", ")}`;
-
-    if (dataTexto) message += `\n*Dia preferido:* ${dataTexto}`;
-    if (periodo.value) message += `\n*Período:* ${periodo.value}`;
-    if (obs.value.trim()) message += `\n*Observações:* ${obs.value.trim()}`;
-
-    const url = `https://wa.me/${WHATSAPP_NUMBER}?text=${encodeURIComponent(message)}`;
-    window.open(url, "_blank", "noopener");
+    window.open(`https://wa.me/${WHATSAPP_NUMBER}?text=${encodeURIComponent(buildMessage())}`, "_blank", "noopener");
   });
-}
-
-/* ---------- Botão voltar ao topo ---------- */
-function initToTop() {
-  const button = document.getElementById("toTop");
-  const onScroll = () => button.classList.toggle("is-visible", window.scrollY > 700);
-  onScroll();
-  window.addEventListener("scroll", onScroll, { passive: true });
-  button.addEventListener("click", () => window.scrollTo({ top: 0, behavior: "smooth" }));
 }
